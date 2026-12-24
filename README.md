@@ -1,5 +1,7 @@
 # virt-nix
 
+*[Français](README.fr.md)*
+
 Declare libvirt/QEMU virtual machines in your NixOS config. A rebuild creates
 the ones that do not exist yet, powered off.
 
@@ -48,8 +50,60 @@ inputs.virt-nix = {
 | `flake` | `null` | Flake host the NixOS ISO installs |
 | `interfaces` | `[ { } ]` | Network cards, see below |
 | `os` | detected | `virt-install --osinfo` value |
-| `secureBoot` | `false` | |
+| `secureBoot` | `false` | Enforced, with Microsoft's keys |
 | `autostart` | `false` | |
+| `extraDisks` | `[ ]` | More disks, see below |
+| `shares` | `{ }` | Host folders shared over virtiofs |
+| `hostDevices` | `[ ]` | PCI or USB devices to pass through |
+| `virtio` | `false` | Paravirtual disks and network cards |
+| `virtioDrivers` | with `virtio` on Windows | Attach the Windows driver disc |
+| `extraArgs` | `[ ]` | Further `virt-install` arguments |
+| `applyChanges` | `true` | Redefine the VM when its declaration changes |
+
+## Disks, folders and devices
+
+```nix
+virt-nix.vms.media = {
+  extraDisks = [
+    { size = 500; } # media-1.qcow2, next to the first disk
+    { size = 100; path = "/mnt/fast/scratch.qcow2"; }
+  ];
+  shares.music = "/home/me/Music"; # in the guest: mount -t virtiofs music /mnt
+  hostDevices = [
+    "0000:01:00.0" # PCI, such as a GPU
+    "046d:c52b" # USB, by vendor:product
+  ];
+};
+```
+
+PCI passthrough needs the IOMMU enabled in the firmware and kernel, and the
+host gives up the device while the VM runs.
+
+## Windows 11
+
+```nix
+virt-nix.vms.windows = {
+  iso = "/home/me/Downloads/Win11.iso";
+  os = "win11";
+  secureBoot = true;
+  virtio = true;
+  memory = 8192;
+};
+```
+
+With `virtio`, Windows setup shows no disk until you choose *Load driver* and
+pick `viostor\w11\amd64` on the driver disc. Once installed, run
+`virtio-win-guest-tools.exe` from that disc for the network and display
+drivers. Leave `virtio` off to skip all of this.
+
+## Anything else
+
+`extraArgs` goes to `virt-install` last. Its `--xml` option edits any part of the
+generated XML:
+
+```nix
+extraArgs = [ "--xml=./devices/video/model/@type=virtio" ];
+```
 
 ## Networking
 
@@ -103,9 +157,9 @@ virt-nix.vms.server = {
 };
 ```
 
-The first start installs without any typing, using a stock NixOS ISO (24.11 or
+The first start installs without any typing (to `/dev/sda`, or `/dev/vda` with `virtio`), using a stock NixOS ISO (24.11 or
 newer). The flake must be fetchable without credentials and should create a
-user you can log in as. Its disk layout for `/dev/sda` comes from, in order:
+user you can log in as. The disk layout comes from, in order:
 
 1. [disk-nix](https://github.com/hermetic-foundation/disk-nix), if enabled. Its
    `apply` policy must allow formatting, and `fileSystems` is what gets
@@ -118,9 +172,13 @@ Only a completely blank disk is installed to.
 
 ## Changing a VM
 
-Existing VMs are never changed or deleted. Edit them in virt-manager, or run
-`virsh undefine --nvram <name>` and rebuild; the disk is kept. NAT addresses and
-segment networks are applied on every rebuild.
+Edit the declaration and rebuild: the VM is redefined with the same UUID, and
+the change applies at its next boot. This replaces edits made in virt-manager;
+set `applyChanges = false` to keep those instead.
+
+Disks are never deleted, formatted or resized. A new extra disk is created, a
+removed one is detached and its file kept. Removing a VM from the config leaves
+it in libvirt; delete it with `virsh undefine --nvram <name>`.
 
 ## Test
 

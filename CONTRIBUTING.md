@@ -1,5 +1,7 @@
 # Contributing
 
+*[Français](CONTRIBUTING.fr.md)*
+
 Issues and pull requests are welcome.
 
 ## Setup
@@ -24,7 +26,7 @@ Linux machine with nested virtualisation
 - Use [conventional commits](https://www.conventionalcommits.org), one change
   per commit. Pull requests are rebased, not squashed or merged.
 - Run `fmt`, `lint` and `vm-test` first.
-- Update `README.md` when an option changes.
+- Update `README.md` and `README.fr.md` when an option changes.
 
 ## Layout
 
@@ -39,8 +41,8 @@ Linux machine with nested virtualisation
 The test does not run an install from the ISO. If you change `install.sh`, say
 in the pull request which disk layouts you tried.
 
-Two rules the module keeps: a rebuild never changes or deletes an existing VM or
-disk, and the installer only writes to a blank disk.
+Two rules the module keeps: a rebuild never deletes a VM or deletes, formats or
+resizes a disk, and the installer only writes to a blank disk.
 
 ## License
 
