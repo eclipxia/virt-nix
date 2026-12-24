@@ -3,9 +3,8 @@
 #   virt-nix.vms.windows = { iso = "/path/to.iso"; };
 #
 # A rebuild creates the VMs that do not exist yet, powered off; start them from
-# virt-manager. Existing VMs and disks are never changed or deleted, so edit
-# those in virt-manager (or `virsh undefine --nvram <name>` and rebuild to
-# recreate one; its disk is kept).
+# virt-manager. When a VM's declaration changes, it is redefined with the same
+# UUID, taking effect at its next boot. VMs and disks are never deleted.
 {
   config,
   lib,
@@ -14,6 +13,10 @@
 }:
 let
   cfg = config.virt-nix;
+  # Definitions outlive store paths, so they point here instead.
+  etc = "/etc/virt-nix";
+  allVms = lib.attrValues cfg.vms;
+  hasShares = lib.any (vm: vm.shares != { }) allVms;
   inherit (lib) mkOption types escapeShellArg;
   interfaces = import ./interfaces.nix { inherit lib; };
 
@@ -125,6 +128,15 @@ let
     name: vm:
     let
       disk = vm.diskPath;
+      bus = lib.optionalString vm.virtio ",bus=virtio";
+      extraDisks = lib.imap1 (
+        i: extra:
+        extra
+        // {
+          path = if extra.path != null then extra.path else "${dirOf disk}/${name}-${toString i}.qcow2";
+        }
+      ) vm.extraDisks;
+      stateFile = "/var/lib/virt-nix/${name}";
 
       # The disk of a NixOS guest is copied from an image of its flake host.
       guest = cfg.nixosConfigurations.${vm.nixos}.config;
@@ -144,9 +156,9 @@ let
         "--vcpus=${toString vm.cpus}"
         "--osinfo=${vm.os}"
         "--machine=q35"
-        "--boot=firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=${lib.boolToYesNo vm.secureBoot}"
         "--tpm=default"
-        "--disk=path=${disk},format=qcow2,boot.order=1"
+        # The serial is how install.sh finds this disk among several.
+        "--disk=path=${disk},format=qcow2,boot.order=1,serial=virtnixroot${bus}"
         "--graphics=spice"
         # Only describe the VM, booting the disk first; `virsh define` adds it.
         "--import"
@@ -156,10 +168,35 @@ let
         if vm.interfaces == [ ] then
           [ "--network=none" ]
         else
-          lib.imap0 (i: card: "--network=${networkArg card},mac=${interfaces.mac name i}") vm.interfaces
+          lib.imap0 (
+            i: card:
+            "--network=${networkArg card},mac=${interfaces.mac name i}"
+            + lib.optionalString vm.virtio ",model=virtio"
+          ) vm.interfaces
       )
+      ++ (
+        if vm.secureBoot then
+          [
+            # Firmware with Microsoft's keys enrolled, so secure boot is enforced.
+            "--boot=loader=${etc}/OVMF_CODE.fd,loader.readonly=yes,loader.type=pflash,loader.secure=yes,nvram.template=${etc}/OVMF_VARS.fd"
+            "--features=smm.state=on"
+          ]
+        else
+          [ "--boot=firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no" ]
+      )
+      ++ map (extra: "--disk=path=${extra.path},format=qcow2${bus}") extraDisks
+      ++ lib.optional vm.virtioDrivers "--disk=path=${etc}/virtio-win.iso,device=cdrom"
+      ++ lib.mapAttrsToList (
+        tag: source:
+        "--filesystem=source=${source},target=${tag},driver.type=virtiofs,binary.path=/run/current-system/sw/bin/virtiofsd"
+      ) vm.shares
+      # virtiofs needs the guest's memory to be shared with its daemon.
+      ++ lib.optional (vm.shares != { }) "--memorybacking=source.type=memfd,access.mode=shared"
+      ++ map (device: "--hostdev=${device}") vm.hostDevices
       # The empty disk is not bootable, so the first boot falls through to this.
-      ++ lib.optional (vm.iso != null) "--disk=path=${vm.iso},device=cdrom,boot.order=2";
+      ++ lib.optional (vm.iso != null) "--disk=path=${vm.iso},device=cdrom,boot.order=2"
+      # Last, so they can override anything above.
+      ++ vm.extraArgs;
     in
     lib.nameValuePair "libvirt-vm-${name}" {
       description = "Declare the ${name} virtual machine";
@@ -180,21 +217,51 @@ let
       };
       script = ''
         export LIBVIRT_DEFAULT_URI=qemu:///system
-        if ! virsh dominfo ${escapeShellArg name} >/dev/null 2>&1; then
+        args=(${lib.escapeShellArgs args})
+        ${lib.optionalString (vm.flake != null) ''
+          smbios=
+          ${installerArgs name vm}
+          args+=("--qemu-commandline=$smbios")
+        ''}
+        xml=$(mktemp)
+        trap 'rm -f "$xml"' EXIT
+        hash=$(printf '%s\n' "''${args[@]}" | sha256sum)
+
+        # Missing disks are created; existing files are never touched.
+        define() {
           mkdir -p ${escapeShellArg (dirOf disk)}
           if [ ! -e ${escapeShellArg disk} ]; then
             ${createDisk}
           fi
-          extra=()
-          ${lib.optionalString (vm.flake != null) ''
-            smbios=
-            ${installerArgs name vm}
-            extra+=("--qemu-commandline=$smbios")
-          ''}
-          xml=$(mktemp)
-          trap 'rm -f "$xml"' EXIT
-          virt-install ${lib.escapeShellArgs args} "''${extra[@]}" >"$xml"
+          ${lib.concatMapStrings (extra: ''
+            mkdir -p ${escapeShellArg (dirOf extra.path)}
+            [ -e ${escapeShellArg extra.path} ] ||
+              qemu-img create -f qcow2 ${escapeShellArg extra.path} ${toString extra.size}G
+          '') extraDisks}
+          ${lib.concatMapStrings (source: ''
+            mkdir -p ${escapeShellArg source}
+          '') (lib.attrValues vm.shares)}
+          virt-install "''${args[@]}" "$@" >"$xml"
+          # Redefining must keep the UUID, which TPM state is filed under.
+          if [ -n "''${uuid:-}" ]; then
+            sed -i "s|<uuid>.*</uuid>|<uuid>$uuid</uuid>|" "$xml"
+          fi
           virsh define "$xml"
+          mkdir -p /var/lib/virt-nix
+          echo "$hash" >${escapeShellArg stateFile}
+        }
+
+        if ! virsh dominfo ${escapeShellArg name} >/dev/null 2>&1; then
+          define
+        ${lib.optionalString vm.applyChanges ''
+          elif [ ! -e ${escapeShellArg stateFile} ]; then
+            # Made before changes were tracked: take it as it is.
+            mkdir -p /var/lib/virt-nix
+            echo "$hash" >${escapeShellArg stateFile}
+          elif [ "$(cat ${escapeShellArg stateFile})" != "$hash" ]; then
+            uuid=$(virsh domuuid ${escapeShellArg name})
+            define --check=all=off
+        ''}
         fi
         virsh autostart ${lib.optionalString (!vm.autostart) "--disable"} ${escapeShellArg name}
       '';
@@ -216,7 +283,7 @@ in
       description = "Virtual machines to create, by name.";
       type = types.attrsOf (
         types.submodule (
-          { name, ... }:
+          { name, config, ... }:
           {
             options = {
               memory = mkOption {
@@ -255,7 +322,8 @@ in
                 description = ''
                   With a NixOS `iso`: install this flake host on the first start,
                   without any typing. The flake must be fetchable without
-                  credentials. Its host lays out /dev/sda with disko or
+                  credentials. Its host lays out /dev/sda (/dev/vda with
+                  `virtio`) with disko or
                   disk-nix, or else mounts / and /boot by the labels nixos and
                   ESP. disk-nix is built inside the installer, so give such a VM
                   8192 MiB of memory. Only a blank disk is installed to.
@@ -267,6 +335,81 @@ in
                 description = "Where the disk file is created. An existing file is used as it is.";
               };
               interfaces = interfaces.option;
+              extraDisks = mkOption {
+                default = [ ];
+                example = [ { size = 500; } ];
+                description = "Further disks. Removing one detaches it and keeps its file.";
+                type = types.listOf (
+                  types.submodule {
+                    options = {
+                      size = mkOption {
+                        type = types.ints.positive;
+                        description = "Size in GiB, used when the file is created.";
+                      };
+                      path = mkOption {
+                        type = types.nullOr (types.strMatching "/.+");
+                        default = null;
+                        description = "Disk file. null is <name>-<n>.qcow2 next to diskPath.";
+                      };
+                    };
+                  }
+                );
+              };
+              shares = mkOption {
+                type = types.attrsOf (types.strMatching "/.+");
+                default = { };
+                example.music = "/home/me/Music";
+                description = ''
+                  Host folders shared with the guest over virtiofs, by tag. Mount
+                  one in Linux with `mount -t virtiofs <tag> <dir>`.
+                '';
+              };
+              hostDevices = mkOption {
+                type = types.listOf types.str;
+                default = [ ];
+                example = [
+                  "0000:01:00.0"
+                  "046d:c52b"
+                ];
+                description = ''
+                  PCI addresses or USB vendor:product ids handed to the VM. PCI
+                  passthrough needs the IOMMU enabled on the host.
+                '';
+              };
+              virtio = mkOption {
+                type = types.bool;
+                default = false;
+                description = ''
+                  Paravirtual disks and network cards, which are faster. Windows
+                  needs drivers for them; see virtioDrivers.
+                '';
+              };
+              virtioDrivers = mkOption {
+                type = types.bool;
+                default = config.virtio && lib.hasPrefix "win" config.os;
+                defaultText = "virtio, for a Windows os";
+                description = "Attach the VirtIO driver disc for Windows.";
+              };
+              extraArgs = mkOption {
+                type = types.listOf types.str;
+                default = [ ];
+                example = [
+                  "--sound=none"
+                  "--xml=./devices/video/model/@type=virtio"
+                ];
+                description = ''
+                  Further virt-install arguments, for anything without an option.
+                  `--xml` edits the generated XML.
+                '';
+              };
+              applyChanges = mkOption {
+                type = types.bool;
+                default = true;
+                description = ''
+                  Redefine the VM when its declaration changes, replacing edits
+                  made in virt-manager. false only ever creates it.
+                '';
+              };
               os = mkOption {
                 type = types.str;
                 default = "detect=on,require=off";
@@ -276,7 +419,11 @@ in
               secureBoot = mkOption {
                 type = types.bool;
                 default = false;
-                description = "UEFI secure boot. Windows 11 wants it; many Linux ISOs do not boot with it.";
+                description = ''
+                  UEFI secure boot with Microsoft's keys. Windows 11 wants it;
+                  many Linux ISOs do not boot with it. Changing it on an existing
+                  VM also needs its NVRAM reset (`virsh start --reset-nvram`).
+                '';
               };
               autostart = mkOption {
                 type = types.bool;
@@ -320,8 +467,19 @@ in
     virtualisation.libvirtd = {
       enable = true;
       qemu.swtpm.enable = true; # emulated TPM
+      qemu.vhostUserPackages = lib.mkIf hasShares [ pkgs.virtiofsd ];
     };
     virtualisation.spiceUSBRedirection.enable = true; # pass USB devices to a VM
+    environment.systemPackages = lib.mkIf hasShares [ pkgs.virtiofsd ];
+    environment.etc = lib.mkMerge [
+      (lib.mkIf (lib.any (vm: vm.secureBoot) allVms) {
+        "virt-nix/OVMF_CODE.fd".source = "${pkgs.OVMFFull.fd}/FV/OVMF_CODE.ms.fd";
+        "virt-nix/OVMF_VARS.fd".source = "${pkgs.OVMFFull.fd}/FV/OVMF_VARS.ms.fd";
+      })
+      (lib.mkIf (lib.any (vm: vm.virtioDrivers) allVms) {
+        "virt-nix/virtio-win.iso".source = pkgs.virtio-win.src;
+      })
+    ];
     programs.virt-manager.enable = true;
 
     # DNS and DHCP for guests on libvirt's NAT network.

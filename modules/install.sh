@@ -3,10 +3,9 @@
 set -euo pipefail
 export NIX_CONFIG="experimental-features = nix-command flakes"
 
-# Only ever touch a completely blank disk.
-mapfile -t disks < <(lsblk -dnpo NAME,TYPE,RM | awk '$2 == "disk" && $3 == 0 && $1 !~ /zram/ { print $1 }')
-[ "${#disks[@]}" = 1 ] || { echo "vm-install: expected one disk, found: ${disks[*]}"; exit 1; }
-disk=${disks[0]}
+# Only ever touch the VM's first disk, and only when it is completely blank.
+disk=$(lsblk -dnpo NAME,SERIAL | awk '$2 == "virtnixroot" { print $1 }')
+[ -n "$disk" ] || { echo "vm-install: the root disk was not found"; exit 1; }
 if [ -n "$(wipefs -n "$disk")" ]; then
   echo "vm-install: $disk is not blank, leaving it alone (wipefs -a $disk to reinstall)"
   exit 1
