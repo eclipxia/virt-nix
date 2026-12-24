@@ -130,3 +130,11 @@ nix flake check
 
 Runs the module in a VM, which creates VMs and boots a NixOS one. It needs
 nested virtualisation.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
