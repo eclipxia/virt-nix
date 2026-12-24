@@ -1,1 +1,7 @@
 result
+
+# devenv and direnv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.direnv
