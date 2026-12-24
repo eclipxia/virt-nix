@@ -1,0 +1,31 @@
+name: Bug report
+description: A VM or network is not created or set up as declared
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Your virt-nix config
+      description: Remove passwords, keys and addresses you want to keep private.
+      render: nix
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`journalctl -u 'libvirt-vm-*' -u libvirt-networks -b`"
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: NixOS version and virt-nix revision
+      description: "`nixos-version`, and the `virt-nix` rev in your flake.lock"
+    validations:
+      required: true

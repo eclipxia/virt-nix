@@ -1,0 +1,40 @@
+name: ISO install problem
+description: Installing a flake from the NixOS ISO fails
+labels: [bug]
+body:
+  - type: dropdown
+    id: layout
+    attributes:
+      label: Disk layout
+      options:
+        - disk-nix
+        - disko
+        - Default (ESP and nixos labels)
+    validations:
+      required: true
+  - type: input
+    id: iso
+    attributes:
+      label: ISO file name
+    validations:
+      required: true
+  - type: input
+    id: flake
+    attributes:
+      label: Flake
+      description: A public link to the flake helps most.
+  - type: textarea
+    id: config
+    attributes:
+      label: The VM's config
+      render: nix
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Install log
+      description: "In the installer: `journalctl -u vm-install`"
+      render: text
+    validations:
+      required: true
