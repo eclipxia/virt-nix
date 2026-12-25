@@ -5,6 +5,9 @@
 Déclarez des machines virtuelles libvirt/QEMU dans votre configuration NixOS.
 Une reconstruction (`rebuild`) crée celles qui n'existent pas encore, éteintes.
 
+Il faut un hôte NixOS x86_64 avec la virtualisation activée dans le
+micrologiciel.
+
 ## Installation
 
 ```nix
@@ -35,6 +38,22 @@ inputs.virt-nix = {
 
   users.users.moi.extraGroups = [ "libvirtd" ];
 }
+```
+
+## Utilisation
+
+Après une reconstruction, démarrez une VM depuis virt-manager, ou avec :
+
+```sh
+virsh -c qemu:///system start windows
+```
+
+Chaque VM est mise en place par un service `libvirt-vm-<nom>`, et les réseaux par
+`libvirt-networks`. Si une VM manque ou n'a pas changé après une reconstruction,
+regardez là :
+
+```sh
+journalctl -b -u libvirt-vm-windows -u libvirt-networks
 ```
 
 ## Options d'une VM
@@ -97,6 +116,9 @@ le disque de pilotes. Une fois Windows installé, lancez
 `virtio-win-guest-tools.exe` depuis ce disque pour les pilotes réseau et
 d'affichage. Laissez `virtio` désactivé pour éviter tout cela.
 
+Changer `secureBoot` sur une VM qui existe déjà demande aussi de réinitialiser sa
+NVRAM, une fois : `virsh -c qemu:///system start --reset-nvram <nom>`.
+
 ## Tout le reste
 
 `extraArgs` est passé en dernier à `virt-install`. Son option `--xml` modifie
@@ -123,11 +145,25 @@ n'importe quel invité. Sur une carte `bridge` ou `segment`, elle est configuré
 dans un invité NixOS (avec `gateway` et `dns`) ; dans les autres systèmes,
 configurez-la à la main.
 
+| Option de carte | Valeur par défaut | |
+| --- | --- | --- |
+| `type` | `"nat"` | `nat`, `bridge` ou `segment` |
+| `name` | `"default"` en NAT | Réseau libvirt, pont de l'hôte ou segment ; obligatoire pour les deux derniers |
+| `ip` | `null` (DHCP) | Adresse IPv4 fixe avec longueur de préfixe |
+| `gateway` | `null` | Pour une adresse fixe dans un invité NixOS |
+| `dns` | `[ ]` | De même |
+
+`interfaces = [ ]` donne une VM sans réseau.
+
 ## Invités NixOS
 
 ### Copiés sur le disque
 
 L'hôte construit une image d'un système NixOS et la copie sur le nouveau disque.
+L'image fait partie de la construction de l'hôte : un changement de l'invité la
+reconstruit, mais un disque qui existe déjà n'est pas remplacé. Mettez l'invité à
+jour depuis l'intérieur avec `nixos-rebuild`. Prévoyez un utilisateur avec lequel
+vous pouvez vous connecter.
 
 ```nix
 # hôte
@@ -173,7 +209,9 @@ vient, dans l'ordre :
 3. Sinon, une partition EFI de 1 Gio nommée `ESP` et une racine ext4 nommée
    `nixos`, que vos `fileSystems` doivent utiliser.
 
-Seul un disque complètement vierge est installé.
+Seul un disque complètement vierge est installé. Suivez ou déboguez
+l'installation sur la console de la VM, ou avec `journalctl -u vm-install` dans
+l'installateur. Pour relancer une installation échouée, lancez-y `wipefs -a <disque>` puis redémarrez.
 
 ## Modifier une VM
 
@@ -195,6 +233,12 @@ nix flake check
 
 Exécute le module dans une VM, qui crée des VM et en démarre une sous NixOS. Il
 faut la virtualisation imbriquée.
+
+Il ne couvre pas l'installation depuis l'ISO. Jamais essayés : la transmission
+d'un vrai périphérique PCI ou USB, les cartes `bridge`, le trafic entre VM sur un
+segment, le retrait d'un disque supplémentaire et une installation complète de
+Windows (le programme d'installation de Windows 11 démarre bien avec le secure
+boot et le TPM 2.0, et voit un disque `virtio`).
 
 ## Contribuer
 

@@ -5,6 +5,8 @@
 Declare libvirt/QEMU virtual machines in your NixOS config. A rebuild creates
 the ones that do not exist yet, powered off.
 
+It needs an x86_64 NixOS host with virtualisation enabled in the firmware.
+
 ## Setup
 
 ```nix
@@ -35,6 +37,21 @@ inputs.virt-nix = {
 
   users.users.me.extraGroups = [ "libvirtd" ];
 }
+```
+
+## Using it
+
+After a rebuild, start a VM from virt-manager, or:
+
+```sh
+virsh -c qemu:///system start windows
+```
+
+Each VM is set up by a `libvirt-vm-<name>` service, and the networks by
+`libvirt-networks`. If a VM is missing or unchanged after a rebuild, look there:
+
+```sh
+journalctl -b -u libvirt-vm-windows -u libvirt-networks
 ```
 
 ## VM options
@@ -96,6 +113,9 @@ pick `viostor\w11\amd64` on the driver disc. Once installed, run
 `virtio-win-guest-tools.exe` from that disc for the network and display
 drivers. Leave `virtio` off to skip all of this.
 
+Changing `secureBoot` on a VM that already exists also needs its NVRAM reset,
+once: `virsh -c qemu:///system start --reset-nvram <name>`.
+
 ## Anything else
 
 `extraArgs` goes to `virt-install` last. Its `--xml` option edits any part of the
@@ -121,11 +141,24 @@ interfaces = [
 bridge or segment card it is set inside a NixOS guest (with `gateway` and
 `dns`); set it by hand in other systems.
 
+| Card option | Default | |
+| --- | --- | --- |
+| `type` | `"nat"` | `nat`, `bridge` or `segment` |
+| `name` | `"default"` for NAT | libvirt network, host bridge or segment; required for the last two |
+| `ip` | `null` (DHCP) | Static IPv4 address with prefix length |
+| `gateway` | `null` | For a static address inside a NixOS guest |
+| `dns` | `[ ]` | Same |
+
+`interfaces = [ ]` gives a VM no network.
+
 ## NixOS guests
 
 ### Copied onto the disk
 
-The host builds an image of a NixOS system and copies it to the new disk.
+The host builds an image of a NixOS system and copies it to the new disk. The
+image is part of the host's build, so a change to the guest rebuilds it, but a
+disk that already exists is not replaced: update the guest from inside with
+`nixos-rebuild`. Give it a user you can log in as.
 
 ```nix
 # host
@@ -168,7 +201,9 @@ user you can log in as. The disk layout comes from, in order:
 3. Otherwise a 1 GiB ESP labelled `ESP` and an ext4 root labelled `nixos`, which
    your `fileSystems` must use.
 
-Only a completely blank disk is installed to.
+Only a completely blank disk is installed to. Follow or debug the install on the
+VM's console, or with `journalctl -u vm-install` inside the installer. To
+retry a failed install, run `wipefs -a <disk>` there and reboot.
 
 ## Changing a VM
 
@@ -188,6 +223,11 @@ nix flake check
 
 Runs the module in a VM, which creates VMs and boots a NixOS one. It needs
 nested virtualisation.
+
+It does not cover installing from the ISO. Not yet tried at all: passing through
+a real PCI or USB device, bridge cards, traffic between VMs on a segment,
+removing an extra disk, and a complete Windows installation (Windows 11 setup
+does start with secure boot and TPM 2.0, and sees a `virtio` disk).
 
 ## Contributing
 
