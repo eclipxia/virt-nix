@@ -6,15 +6,15 @@ Issues and pull requests are welcome.
 
 ## Setup
 
-You need Nix with flakes, and [devenv](https://devenv.sh). With
-[direnv](https://direnv.net), run `direnv allow` once and the shell loads when
-you enter the folder. Without it, run `devenv shell`.
+You need Nix with flakes. `nix develop` opens the shell in `shell.nix`; with
+[direnv](https://direnv.net), run `direnv allow` once instead.
 
 | Command | Does |
 | --- | --- |
 | `fmt` | Formats the Nix files |
 | `lint` | Runs statix, deadnix and shellcheck |
 | `vm-test` | Runs `nix flake check` |
+| `disk-nix-test` | Applies a disk-nix declaration to a blank disk in a VM |
 
 The test runs the module in a VM that starts its own VM, so it needs an x86_64
 Linux machine with nested virtualisation
@@ -37,9 +37,10 @@ Linux machine with nested virtualisation
 | `modules/interfaces.nix` | Network card options shared by both |
 | `modules/install.sh` | The install run inside the NixOS ISO |
 | `tests/vms.nix` | The VM test |
+| `tests/disk-nix/` | The disk-nix test, a flake of its own |
 
-The test does not run an install from the ISO. If you change `install.sh`, say
-in the pull request which disk layouts you tried.
+Neither test runs `install.sh`. If you change it, say in the pull request which
+disk layouts you installed with it.
 
 Two rules the module keeps: a rebuild never deletes a VM or deletes, formats or
 resizes a disk, and the installer only writes to a blank disk.

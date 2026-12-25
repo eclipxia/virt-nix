@@ -1,0 +1,165 @@
+# disk-nix declared through its NixOS module, on a blank disk in a build-vm VM.
+# No installer ISO: `nix flake check ./tests/disk-nix` runs the test, and
+#
+# WARNING: with `execute` left on, disk-nix runs the whole plan again on every
+# boot. It only fails, rather than reformat, because the partitions are in use;
+# with them unmounted it wipes them. So apply once, then turn `execute` off.
+#
+# `nixos-rebuild build-vm --flake ./tests/disk-nix#disk-nix` gives a VM to try.
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    disk-nix.url = "github:hermetic-foundation/disk-nix";
+    disk-nix.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs =
+    { nixpkgs, disk-nix, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+
+      # The storage declaration, as a host would write it. /dev/vdb is the
+      # VM's blank second disk.
+      storage = {
+        imports = [ disk-nix.nixosModules.default ];
+        services.disk-nix = {
+          enable = true;
+          apply = {
+            mode = "boot";
+            execute = true;
+            allowDestructive = true;
+            allowFormat = true;
+            allowOffline = true;
+          };
+          disks."/dev/vdb" = {
+            operation = "create";
+            partitionType = "gpt";
+          };
+          partitions =
+            let
+              part = number: start: end: {
+                operation = "create";
+                device = "/dev/vdb";
+                target = "/dev/vdb${number}";
+                partitionNumber = number;
+                partitionType = "primary";
+                inherit start end;
+              };
+            in
+            {
+              swap = part "1" "1MiB" "513MiB";
+              data = part "2" "513MiB" "2GiB";
+              home = part "3" "2GiB" "100%";
+            };
+          swaps.disk = {
+            operation = "format";
+            device = "/dev/vdb1";
+            preserveData = false;
+          };
+          filesystems =
+            let
+              format = device: fsType: mountpoint: {
+                operation = "format";
+                inherit device fsType mountpoint;
+                preserveData = false;
+                options = [ "nofail" ];
+              };
+            in
+            {
+              data = format "/dev/vdb2" "xfs" "/data";
+              home = format "/dev/vdb3" "ext4" "/srv/home";
+            };
+        };
+      };
+
+      # What the module generates on a real host. A VM replaces `fileSystems`
+      # with its own, so hand these to it.
+      generated = (nixpkgs.lib.nixosSystem { modules = [ storage { nixpkgs.hostPlatform = system; } ]; }).config;
+
+      machine = {
+        # The host after its disk has been set up.
+        specialisation.applied.configuration.services.disk-nix.apply.execute = nixpkgs.lib.mkForce false;
+
+        imports = [
+          storage
+          # disk-nix bug: its plan runs `disk-nix inspect`, but the service's PATH
+          # lacks disk-nix, so `execute` is refused without this.
+          (
+            { config, ... }:
+            {
+              systemd.services.disk-nix-plan.path = [ config.services.disk-nix.package ];
+            }
+          )
+        ];
+        virtualisation = {
+          emptyDiskImages = [ 4096 ];
+          fileSystems = {
+            "/data" = { inherit (generated.fileSystems."/data") device fsType options; };
+            "/srv/home" = { inherit (generated.fileSystems."/srv/home") device fsType options; };
+          };
+        };
+        # disk-nix gives swap no `nofail`, so the first boot waits for a partition
+        # that does not exist yet. Do not let that outlast the test.
+        swapDevices = nixpkgs.lib.mkVMOverride (
+          map (s: {
+            inherit (s) device;
+            options = [
+              "nofail"
+              "x-systemd.device-timeout=10s"
+            ];
+          }) generated.swapDevices
+        );
+      };
+    in
+    {
+      nixosConfigurations.disk-nix = nixpkgs.lib.nixosSystem {
+        modules = [
+          machine
+          (
+            { modulesPath, ... }:
+            {
+              imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
+              nixpkgs.hostPlatform = system;
+              users.users.root.initialPassword = "test";
+              system.stateVersion = "26.11";
+            }
+          )
+        ];
+      };
+
+      checks.${system}.default = pkgs.testers.runNixOSTest {
+        name = "disk-nix";
+        nodes.machine = machine;
+        testScript = ''
+          def state():
+              return machine.succeed("lsblk -rno NAME,FSTYPE,UUID /dev/vdb")
+
+          with subtest("first boot partitions and formats the blank disk"):
+              machine.wait_for_unit("multi-user.target")
+              print(machine.execute("journalctl -u disk-nix-plan --no-pager")[1])
+              machine.succeed("systemctl show -P Result disk-nix-plan | grep -x success")
+              for line in ["vdb1 swap", "vdb2 xfs", "vdb3 ext4"]:
+                  assert line in state(), state()
+              first = state()
+
+          with subtest("the next boot mounts what the module declared"):
+              machine.shutdown()
+              machine.start()
+              machine.wait_for_unit("multi-user.target")
+              machine.succeed("findmnt -no SOURCE,FSTYPE /data | grep -E 'vdb2 +xfs'")
+              machine.succeed("findmnt -no SOURCE,FSTYPE /srv/home | grep -E 'vdb3 +ext4'")
+              machine.succeed("swapon --show=NAME --noheadings | grep -x /dev/vdb1")
+              machine.succeed("echo keep >/data/file && echo keep >/srv/home/file && sync")
+
+          with subtest("with execute off, the disk is left alone even when unused"):
+              machine.succeed("/run/current-system/specialisation/applied/bin/switch-to-configuration test")
+              machine.succeed("umount /data /srv/home && swapoff -a")
+              machine.succeed("systemctl restart disk-nix-plan")
+              machine.succeed("udevadm settle")
+              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
+              machine.succeed("mount /dev/vdb2 /data && grep keep /data/file")
+        '';
+      };
+    };
+}

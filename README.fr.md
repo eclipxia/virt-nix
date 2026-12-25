@@ -205,6 +205,9 @@ vient, dans l'ordre :
    activé. Sa politique `apply` doit autoriser le formatage, et ce sont les
    `fileSystems` qui sont montés. Il est compilé dans l'installateur : donnez
    8192 Mio à la VM.
+   **Laissez `services.disk-nix.apply.execute` désactivé** sur le système
+   installé : lors de notre test, son service a reformaté des partitions qui
+   n'étaient pas utilisées. L'installateur n'en a pas besoin.
 2. de [disko](https://github.com/nix-community/disko), s'il déclare un disque.
 3. Sinon, une partition EFI de 1 Gio nommée `ESP` et une racine ext4 nommée
    `nixos`, que vos `fileSystems` doivent utiliser.

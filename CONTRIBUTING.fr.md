@@ -6,15 +6,16 @@ Les tickets et les demandes de tirage (pull requests) sont les bienvenus.
 
 ## Mise en place
 
-Il vous faut Nix avec les flakes, et [devenv](https://devenv.sh). Avec
-[direnv](https://direnv.net), lancez `direnv allow` une fois et l'environnement
-se charge quand vous entrez dans le dossier. Sans lui, lancez `devenv shell`.
+Il vous faut Nix avec les flakes. `nix develop` ouvre l'environnement de
+`shell.nix` ; avec [direnv](https://direnv.net), lancez plutôt `direnv allow`
+une fois.
 
 | Commande | Effet |
 | --- | --- |
 | `fmt` | Formate les fichiers Nix |
 | `lint` | Lance statix, deadnix et shellcheck |
 | `vm-test` | Lance `nix flake check` |
+| `disk-nix-test` | Applique une déclaration disk-nix à un disque vierge dans une VM |
 
 Le test exécute le module dans une VM qui démarre sa propre VM : il faut une
 machine Linux x86_64 avec la virtualisation imbriquée
@@ -38,10 +39,10 @@ machine Linux x86_64 avec la virtualisation imbriquée
 | `modules/interfaces.nix` | Options des cartes réseau, partagées par les deux |
 | `modules/install.sh` | L'installation exécutée dans l'ISO NixOS |
 | `tests/vms.nix` | Le test avec VM |
+| `tests/disk-nix/` | Le test disk-nix, un flake à part |
 
-Le test ne lance pas d'installation depuis l'ISO. Si vous modifiez `install.sh`,
-indiquez dans la demande de tirage les dispositions de disque que vous avez
-essayées.
+Aucun des deux tests n'exécute `install.sh`. Si vous le modifiez, indiquez dans
+la demande de tirage les dispositions de disque que vous avez installées avec.
 
 Deux règles que le module respecte : une reconstruction ne supprime jamais une
 VM et ne supprime, ne formate ni ne redimensionne jamais un disque, et
