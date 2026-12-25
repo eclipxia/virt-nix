@@ -1,0 +1,50 @@
+name: Test suggestion
+description: Suggest something the tests should cover
+labels: [test]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be tested?
+      description: An option, a combination of options, or a change to an existing VM.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which test would it belong to?
+      options:
+        - VMs and networks (tests/vms.nix)
+        - virt-nix disk options (tests/disks.nix)
+        - disk-nix storage, NixOS VMs only (tests/disk-nix)
+        - Installing from the NixOS ISO
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: guest
+    attributes:
+      label: Which guests does it concern?
+      multiple: true
+      options:
+        - NixOS
+        - Windows
+        - Other
+  - type: textarea
+    id: config
+    attributes:
+      label: Config to test
+      description: Remove passwords, keys and addresses you want to keep private.
+      render: nix
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should be true if it works?
+      description: For example, what you would check on the host or inside the VM.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Has it broken for you, or could it?
+      description: What happened, or what you are worried about, such as losing data.
