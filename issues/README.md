@@ -6,7 +6,7 @@ through its NixOS module with `mode = "boot"`.
 | Document | Whose problem | Effect | Status |
 | --- | --- | --- | --- |
 | [service-path.md](service-path.md) | disk-nix bug | `execute = true` never runs | Open, not reported upstream; has a workaround |
-| [reformat-on-rerun.md](reformat-on-rerun.md) | Our configuration, helped by a risky default | Data loss | Data loss fixed in virt-nix's modules; later changes are still refused |
+| [changes-refused.md](changes-refused.md) | disk-nix behaviour, possibly intended | New declarations are not applied | Open; change the disk by hand |
 | [swap-without-nofail.md](swap-without-nofail.md) | Not a bug: normal NixOS behaviour | Slow first boot | Has a workaround |
 
 Seen with disk-nix `bfedc85cb3d2af8bc8ab3765bf108e051a33c3d5` and nixpkgs

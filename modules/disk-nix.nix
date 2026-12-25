@@ -1,7 +1,6 @@
 # Part of the host and guest modules; does nothing without disk-nix's own.
 # disk-nix otherwise runs its plan on every boot when `apply.execute` is on,
-# which can reformat partitions that are not in use; see
-# issues/reformat-on-rerun.md.
+# which can reformat partitions that are not in use.
 {
   config,
   options,

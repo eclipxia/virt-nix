@@ -1,7 +1,7 @@
 # Reproductions for the documents in this folder. Each check passes when the
 # behaviour described is seen:
 #   nix flake check -L ./issues
-#   nix build -L ./issues#checks.x86_64-linux.reformat-on-rerun
+#   nix build -L ./issues#checks.x86_64-linux.changes-refused
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -98,52 +98,38 @@
           + testScript;
         };
 
-      # Set the disk up, leave a file on it, then run the service again while
-      # nothing on the disk is in use.
-      again = ''
-        machine.succeed("systemctl show -P Result disk-nix-plan | grep -x success")
-        machine.succeed("mkdir -p /mnt && mount /dev/vdb2 /mnt && echo keep >/mnt/file && umount /mnt && swapoff -a")
-        before = state()
-        print(machine.execute("systemctl restart disk-nix-plan; journalctl -u disk-nix-plan --no-pager | tail -n 60")[1])
-        machine.succeed("udevadm settle")
-        after = state()
-        print(f"before:\n{before}\nafter:\n{after}")
-      '';
     in
     {
       checks.${system} = {
-        # reformat-on-rerun.md: without probeCurrent the partitions are remade.
-        reformat-on-rerun =
-          run "reformat-on-rerun"
+        # changes-refused.md: add a filesystem to a disk that is already set up.
+        changes-refused =
+          run "changes-refused"
             [
               vm
               addToPath
+              {
+                services.disk-nix.apply.probeCurrent = true;
+                virtualisation.emptyDiskImages = lib.mkAfter [ 512 ]; # /dev/vdc
+                specialisation.more.configuration.services.disk-nix.filesystems.extra = {
+                  operation = "format";
+                  device = "/dev/vdc";
+                  fsType = "ext4";
+                  mountpoint = "/extra";
+                  preserveData = false;
+                };
+              }
             ]
-            (
-              again
-              + ''
-                assert before != after, "not reproduced: the disk was left alone"
-                machine.succeed("mount /dev/vdb2 /mnt && test ! -e /mnt/file")
-              ''
-            );
-
-        # reformat-on-rerun.md: with it, the run is refused and the data stays.
-        probe-current =
-          run "probe-current"
-            [
-              vm
-              addToPath
-              { services.disk-nix.apply.probeCurrent = true; }
-            ]
-            (
-              again
-              + ''
-                assert before == after, f"the disk changed:\\n{before}\\n{after}"
-                machine.succeed("systemctl show -P Result disk-nix-plan | grep -x exit-code")
-                machine.succeed("journalctl -u disk-nix-plan | grep 'partially suppressed reconciliation'")
-                machine.succeed("mount /dev/vdb2 /mnt && grep keep /mnt/file")
-              ''
-            );
+            ''
+              machine.succeed("systemctl show -P Result disk-nix-plan | grep -x success")
+              before = state()
+              # Its new mount fails too, so the switch itself reports an error.
+              machine.execute("/run/current-system/specialisation/more/bin/switch-to-configuration test >&2")
+              machine.execute("systemctl restart disk-nix-plan")
+              machine.succeed("systemctl show -P Result disk-nix-plan | grep -x exit-code")
+              machine.succeed("journalctl -u disk-nix-plan | grep 'partially suppressed reconciliation'")
+              assert "ext4" not in machine.succeed("lsblk -rno NAME,FSTYPE /dev/vdc")
+              assert before == state(), "the existing disk changed"
+            '';
 
         # service-path.md
         service-path = run "service-path" [ vm ] ''
