@@ -38,6 +38,7 @@ Linux machine with nested virtualisation
 | `modules/interfaces.nix` | Network card options shared by both |
 | `modules/install.sh` | The install run inside the NixOS ISO |
 | `tests/vms.nix` | The VM test |
+| `tests/disks.nix` | The VM test of the disk options |
 | `tests/disk-nix/` | The disk-nix test, a flake of its own |
 | `issues/` | Problems found with dependencies, with reproductions |
 

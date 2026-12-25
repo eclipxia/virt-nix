@@ -93,6 +93,10 @@ virt-nix.vms.media = {
 };
 ```
 
+Extra disks without a `path` are numbered by their place in the list. Removing
+or reordering one that is not last hands its file to another entry, so set
+`path` if you may do that.
+
 PCI passthrough needs the IOMMU enabled in the firmware and kernel, and the
 host gives up the device while the VM runs.
 
@@ -225,13 +229,15 @@ it in libvirt; delete it with `virsh undefine --nvram <name>`.
 nix flake check
 ```
 
-Runs the module in a VM, which creates VMs and boots a NixOS one. It needs
+Runs the module in VMs, which create VMs and boot NixOS ones. The disk options
+are tested on NixOS and Windows VMs, with and without `virtio`; the Windows
+ones have no system installed, so they are only checked from the host. It needs
 nested virtualisation.
 
 It does not cover installing from the ISO. Not yet tried at all: passing through
-a real PCI or USB device, bridge cards, traffic between VMs on a segment,
-removing an extra disk, and a complete Windows installation (Windows 11 setup
-does start with secure boot and TPM 2.0, and sees a `virtio` disk).
+a real PCI or USB device, bridge cards, traffic between VMs on a segment, and a
+complete Windows installation (Windows 11 setup does start with secure boot and
+TPM 2.0, and sees a `virtio` disk).
 
 ## Contributing
 

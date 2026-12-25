@@ -15,7 +15,10 @@
         disk-nix = ./modules/disk-nix.nix; # in both of the above; alone for other hosts
       };
 
-      checks.x86_64-linux.default = import ./tests/vms.nix { inherit self nixpkgs pkgs; };
+      checks.x86_64-linux = {
+        default = import ./tests/vms.nix { inherit self nixpkgs pkgs; };
+        disks = import ./tests/disks.nix { inherit self nixpkgs pkgs; };
+      };
 
       formatter.x86_64-linux = pkgs.nixfmt-tree;
       devShells.x86_64-linux.default = import ./shell.nix { inherit pkgs; };

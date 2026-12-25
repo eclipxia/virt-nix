@@ -95,6 +95,10 @@ virt-nix.vms.media = {
 };
 ```
 
+Les disques supplémentaires sans `path` sont numérotés selon leur place dans la
+liste. Retirer ou déplacer un disque qui n'est pas le dernier donne son fichier
+à une autre entrée : indiquez `path` si cela peut vous arriver.
+
 La transmission PCI demande que l'IOMMU soit activé dans le micrologiciel et le
 noyau, et l'hôte perd le périphérique pendant que la VM fonctionne.
 
@@ -236,12 +240,14 @@ supprimez-la avec `virsh undefine --nvram <nom>`.
 nix flake check
 ```
 
-Exécute le module dans une VM, qui crée des VM et en démarre une sous NixOS. Il
-faut la virtualisation imbriquée.
+Exécute le module dans des VM, qui créent des VM et en démarrent sous NixOS.
+Les options de disque sont testées sur des VM NixOS et Windows, avec et sans
+`virtio` ; les VM Windows n'ont aucun système installé, elles ne sont donc
+vérifiées que depuis l'hôte. Il faut la virtualisation imbriquée.
 
 Il ne couvre pas l'installation depuis l'ISO. Jamais essayés : la transmission
 d'un vrai périphérique PCI ou USB, les cartes `bridge`, le trafic entre VM sur un
-segment, le retrait d'un disque supplémentaire et une installation complète de
+segment et une installation complète de
 Windows (le programme d'installation de Windows 11 démarre bien avec le secure
 boot et le TPM 2.0, et voit un disque `virtio`).
 
