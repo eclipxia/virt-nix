@@ -197,9 +197,10 @@ user you can log in as. The disk layout comes from, in order:
 1. [disk-nix](https://github.com/hermetic-foundation/disk-nix), if enabled. Its
    `apply` policy must allow formatting, and `fileSystems` is what gets
    mounted. It is built inside the installer, so give the VM 8192 MiB.
-   The installer does not need `apply.execute`. If you turn it on for a system,
-   also import `virt-nix.nixosModules.disk-nix`, or later boots can reformat
-   partitions that are not in use. See [issues/](issues/README.md).
+   The installer does not need `apply.execute`. If you turn it on, virt-nix's
+   modules run the plan once rather than on every boot, which could reformat
+   partitions. A system that imports neither needs
+   `virt-nix.nixosModules.disk-nix`. See [issues/](issues/README.md).
 2. [disko](https://github.com/nix-community/disko), if it declares a disk.
 3. Otherwise a 1 GiB ESP labelled `ESP` and an ext4 root labelled `nixos`, which
    your `fileSystems` must use.

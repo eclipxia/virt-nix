@@ -12,7 +12,7 @@
       nixosModules = {
         default = ./modules/host.nix; # on the machine that runs the VMs
         guest = ./modules/guest.nix; # in a NixOS VM with static addresses
-        disk-nix = ./modules/disk-nix.nix; # next to disk-nix, with apply.execute
+        disk-nix = ./modules/disk-nix.nix; # in both of the above; alone for other hosts
       };
 
       checks.x86_64-linux.default = import ./tests/vms.nix { inherit self nixpkgs pkgs; };

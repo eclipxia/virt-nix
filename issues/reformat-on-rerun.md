@@ -1,5 +1,7 @@
 # A second run reformats partitions that are not in use
 
+**Fixed** for any system that imports a virt-nix module; see [Fix](#fix).
+
 **Mostly our configuration**: we left one-time format operations in a setup that
 runs on every boot, and did not set `probeCurrent`. disk-nix's documentation
 says install specs create the initial layout and later changes should use
@@ -37,14 +39,10 @@ The test sets the disk up, writes a file, unmounts, restarts
 
 ## Fix
 
-Import virt-nix's module next to disk-nix's:
-
-```nix
-imports = [
-  inputs.disk-nix.nixosModules.default
-  inputs.virt-nix.nixosModules.disk-nix
-];
-```
+Nothing extra to do on a system that imports `virt-nix.nixosModules.default` or
+`.guest`: they include it, and it does nothing without disk-nix. A system that
+imports neither can take it alone, as `virt-nix.nixosModules.disk-nix`. To have
+disk-nix run on every boot again, set `virt-nix.diskNixRunOnce = false`.
 
 With `execute` on, it:
 

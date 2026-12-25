@@ -8,6 +8,8 @@ let
   );
 in
 {
+  imports = [ ./disk-nix.nix ];
+
   options.virt-nix.guest.interfaces = interfaces.option;
 
   config.networking.networkmanager.enable = lib.mkIf (static != [ ]) true;

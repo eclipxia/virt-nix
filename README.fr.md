@@ -205,9 +205,10 @@ vient, dans l'ordre :
    activé. Sa politique `apply` doit autoriser le formatage, et ce sont les
    `fileSystems` qui sont montés. Il est compilé dans l'installateur : donnez
    8192 Mio à la VM.
-   L'installateur n'a pas besoin de `apply.execute`. Si vous l'activez sur un
-   système, importez aussi `virt-nix.nixosModules.disk-nix`, sinon les
-   démarrages suivants peuvent reformater des partitions inutilisées. Voir
+   L'installateur n'a pas besoin de `apply.execute`. Si vous l'activez, les
+   modules de virt-nix lancent le plan une seule fois et non à chaque démarrage,
+   ce qui pourrait reformater des partitions. Un système qui n'en importe aucun a
+   besoin de `virt-nix.nixosModules.disk-nix`. Voir
    [issues/](issues/README.md) (en anglais).
 2. de [disko](https://github.com/nix-community/disko), s'il déclare un disque.
 3. Sinon, une partition EFI de 1 Gio nommée `ESP` et une racine ext4 nommée

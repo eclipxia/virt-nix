@@ -268,6 +268,8 @@ let
     };
 in
 {
+  imports = [ ./disk-nix.nix ];
+
   options.virt-nix = {
     enable = lib.mkEnableOption "libvirt/QEMU virtual machines and virt-manager";
 

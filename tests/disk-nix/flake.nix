@@ -1,7 +1,7 @@
 # disk-nix declared through its NixOS module, on a blank disk in a build-vm VM.
 # No installer ISO: `nix flake check ./tests/disk-nix` runs the test, and
 #
-# It also covers ../../modules/disk-nix.nix, which keeps later boots from running
+# It also covers virt-nix's guest module, which keeps later boots from running
 # the plan again. See issues/.
 {
   inputs = {
@@ -21,7 +21,7 @@
       storage = {
         imports = [
           disk-nix.nixosModules.default
-          ../../modules/disk-nix.nix
+          ../../modules/guest.nix # brings the run-once fix along
         ];
         services.disk-nix = {
           enable = true;
