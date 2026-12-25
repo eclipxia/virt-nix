@@ -15,7 +15,7 @@ une fois.
 | `fmt` | Formate les fichiers Nix |
 | `lint` | Lance statix, deadnix et shellcheck |
 | `vm-test` | Lance `nix flake check` |
-| `disk-nix-test` | Applique une déclaration disk-nix à un disque vierge dans une VM |
+| `disk-nix-test` | Applique des déclarations disk-nix à des disques vierges dans des VM |
 
 Le test exécute le module dans une VM qui démarre sa propre VM : il faut une
 machine Linux x86_64 avec la virtualisation imbriquée

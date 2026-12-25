@@ -1,7 +1,8 @@
-# disk-nix declared through its NixOS module, on a blank disk in a build-vm VM.
-# No installer ISO: `nix flake check ./tests/disk-nix` runs the test, and
+# disk-nix declared through its NixOS module, on blank disks in NixOS VMs. No
+# installer ISO: `nix flake check ./tests/disk-nix` runs the tests. The one here
+# declares a whole disk, and options.nix has one smaller test per storage option.
 #
-# It also covers virt-nix's guest module, which keeps later boots from running
+# They also cover virt-nix's guest module, which keeps later boots from running
 # the plan again. See issues/.
 {
   inputs = {
@@ -75,7 +76,13 @@
 
       # What the module generates on a real host. A VM replaces `fileSystems`
       # with its own, so hand these to it.
-      generated = (nixpkgs.lib.nixosSystem { modules = [ storage { nixpkgs.hostPlatform = system; } ]; }).config;
+      generated =
+        (nixpkgs.lib.nixosSystem {
+          modules = [
+            storage
+            { nixpkgs.hostPlatform = system; }
+          ];
+        }).config;
 
       machine = {
         imports = [
@@ -125,47 +132,49 @@
         ];
       };
 
-      checks.${system}.default = pkgs.testers.runNixOSTest {
-        name = "disk-nix";
-        nodes.machine = machine;
-        testScript = ''
-          def state():
-              return machine.succeed("lsblk -rno NAME,FSTYPE,UUID /dev/vdb")
+      checks.${system} = import ./options.nix { inherit nixpkgs disk-nix pkgs; } // {
+        default = pkgs.testers.runNixOSTest {
+          name = "disk-nix";
+          nodes.machine = machine;
+          testScript = ''
+            def state():
+                return machine.succeed("lsblk -rno NAME,FSTYPE,UUID /dev/vdb")
 
-          with subtest("first boot partitions and formats the blank disk"):
-              machine.wait_for_unit("multi-user.target")
-              print(machine.execute("journalctl -u disk-nix-plan --no-pager")[1])
-              machine.succeed("systemctl show -P Result disk-nix-plan | grep -x success")
-              for line in ["vdb1 swap", "vdb2 xfs", "vdb3 ext4"]:
-                  assert line in state(), state()
-              first = state()
+            with subtest("first boot partitions and formats the blank disk"):
+                machine.wait_for_unit("multi-user.target")
+                print(machine.execute("journalctl -u disk-nix-plan --no-pager")[1])
+                machine.succeed("systemctl show -P Result disk-nix-plan | grep -x success")
+                for line in ["vdb1 swap", "vdb2 xfs", "vdb3 ext4"]:
+                    assert line in state(), state()
+                first = state()
 
-          with subtest("the next boot mounts what the module declared"):
-              machine.shutdown()
-              machine.start()
-              machine.wait_for_unit("multi-user.target")
-              machine.succeed("findmnt -no SOURCE,FSTYPE /data | grep -E 'vdb2 +xfs'")
-              machine.succeed("findmnt -no SOURCE,FSTYPE /srv/home | grep -E 'vdb3 +ext4'")
-              machine.succeed("swapon --show=NAME --noheadings | grep -x /dev/vdb1")
-              machine.succeed("echo keep >/data/file && echo keep >/srv/home/file && sync")
+            with subtest("the next boot mounts what the module declared"):
+                machine.shutdown()
+                machine.start()
+                machine.wait_for_unit("multi-user.target")
+                machine.succeed("findmnt -no SOURCE,FSTYPE /data | grep -E 'vdb2 +xfs'")
+                machine.succeed("findmnt -no SOURCE,FSTYPE /srv/home | grep -E 'vdb3 +ext4'")
+                machine.succeed("swapon --show=NAME --noheadings | grep -x /dev/vdb1")
+                machine.succeed("echo keep >/data/file && echo keep >/srv/home/file && sync")
 
-          with subtest("later boots skip the plan instead of failing"):
-              machine.shutdown()
-              machine.start()
-              machine.wait_for_unit("multi-user.target")
-              machine.succeed("systemctl show -P ConditionResult disk-nix-plan | grep -x no")
-              machine.fail("systemctl is-failed disk-nix-plan")
-              machine.succeed("umount /data /srv/home && swapoff -a")
-              machine.succeed("systemctl restart disk-nix-plan && udevadm settle")
-              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
+            with subtest("later boots skip the plan instead of failing"):
+                machine.shutdown()
+                machine.start()
+                machine.wait_for_unit("multi-user.target")
+                machine.succeed("systemctl show -P ConditionResult disk-nix-plan | grep -x no")
+                machine.fail("systemctl is-failed disk-nix-plan")
+                machine.succeed("umount /data /srv/home && swapoff -a")
+                machine.succeed("systemctl restart disk-nix-plan && udevadm settle")
+                assert first == state(), f"was:\n{first}\nnow:\n{state()}"
 
-          with subtest("if the marker is lost, probeCurrent still protects the data"):
-              machine.succeed("rm /var/lib/virt-nix-disk-nix/*")
-              machine.execute("systemctl restart disk-nix-plan")
-              machine.succeed("udevadm settle")
-              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
-              machine.succeed("mount /dev/vdb2 /data && grep keep /data/file")
-        '';
+            with subtest("if the marker is lost, probeCurrent still protects the data"):
+                machine.succeed("rm /var/lib/virt-nix-disk-nix/*")
+                machine.execute("systemctl restart disk-nix-plan")
+                machine.succeed("udevadm settle")
+                assert first == state(), f"was:\n{first}\nnow:\n{state()}"
+                machine.succeed("mount /dev/vdb2 /data && grep keep /data/file")
+          '';
+        };
       };
     };
 }

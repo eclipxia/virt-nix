@@ -83,11 +83,39 @@
         ];
       };
 
-      run =
-        name: modules: testScript:
+      # The same apply policy, for a declaration of its own.
+      declare = declaration: _: {
+        imports = [ disk-nix.nixosModules.default ];
+        services.disk-nix = declaration // {
+          enable = true;
+          inherit (storage.services.disk-nix) apply;
+        };
+      };
+
+      # A case with blank disks of these sizes, in MiB, and disk-nix's PATH fixed.
+      refused =
+        name: disks: declaration: extra: testScript:
+        runWith (declare declaration) name
+          (
+            [
+              addToPath
+              { virtualisation.emptyDiskImages = disks; }
+            ]
+            ++ extra
+          )
+          (
+            ''
+              machine.succeed("systemctl show -P Result disk-nix-plan | grep -x exit-code")
+            ''
+            + testScript
+          );
+
+      run = runWith storage;
+      runWith =
+        base: name: modules: testScript:
         pkgs.testers.runNixOSTest {
           inherit name;
-          nodes.machine.imports = [ storage ] ++ modules;
+          nodes.machine.imports = [ base ] ++ modules;
           testScript = ''
             def state():
                 return machine.succeed("lsblk -rno NAME,FSTYPE,UUID /dev/vdb")
@@ -129,6 +157,76 @@
               machine.succeed("journalctl -u disk-nix-plan | grep 'partially suppressed reconciliation'")
               assert "ext4" not in machine.succeed("lsblk -rno NAME,FSTYPE /dev/vdc")
               assert before == state(), "the existing disk changed"
+            '';
+
+        # luks-passphrase.md
+        luks-passphrase =
+          refused "luks-passphrase" [ 512 ]
+            {
+              luks.devices.secret = {
+                operation = "create";
+                device = "/dev/vdb";
+                preserveData = false;
+              };
+            }
+            [ ]
+            ''
+              machine.succeed("journalctl -u disk-nix-plan | grep 'Nothing to read on input'")
+              machine.fail("cryptsetup isLuks /dev/vdb")
+            '';
+
+        # raid1-prompt.md
+        raid1-prompt =
+          refused "raid1-prompt" [ 512 512 ]
+            {
+              mdRaids."/dev/md0" = {
+                operation = "create";
+                level = "1";
+                devices = [
+                  "/dev/vdb"
+                  "/dev/vdc"
+                ];
+              };
+            }
+            [ { boot.kernelModules = [ "md_mod" ]; } ]
+            ''
+              machine.succeed("journalctl -u disk-nix-plan | grep 'Command failed mdadm --create'")
+              machine.fail("grep '^md0' /proc/mdstat")
+            '';
+
+        # md-not-loaded.md: RAID0, which does not prompt.
+        md-not-loaded =
+          refused "md-not-loaded" [ 512 512 ]
+            {
+              mdRaids."/dev/md0" = {
+                operation = "create";
+                level = "0";
+                devices = [
+                  "/dev/vdb"
+                  "/dev/vdc"
+                ];
+              };
+            }
+            [ ]
+            ''
+              machine.succeed("journalctl -u disk-nix-plan | grep '/proc/mdstat: No such file'")
+              machine.fail("test -e /proc/mdstat")
+            '';
+
+        # volume-group-devices.md
+        volume-group-devices =
+          refused "volume-group-devices" [ 512 ]
+            {
+              physicalVolumes."/dev/vdb".operation = "create";
+              volumeGroups.vg0 = {
+                operation = "create";
+                devices = [ "/dev/vdb" ];
+              };
+            }
+            [ ]
+            ''
+              machine.succeed("journalctl -u disk-nix-plan | grep 'every planned command must be ready'")
+              machine.fail("vgs vg0")
             '';
 
         # service-path.md

@@ -14,7 +14,7 @@ You need Nix with flakes. `nix develop` opens the shell in `shell.nix`; with
 | `fmt` | Formats the Nix files |
 | `lint` | Runs statix, deadnix and shellcheck |
 | `vm-test` | Runs `nix flake check` |
-| `disk-nix-test` | Applies a disk-nix declaration to a blank disk in a VM |
+| `disk-nix-test` | Applies disk-nix declarations to blank disks in VMs |
 
 The test runs the module in a VM that starts its own VM, so it needs an x86_64
 Linux machine with nested virtualisation
