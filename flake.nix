@@ -17,5 +17,6 @@
       checks.x86_64-linux.default = import ./tests/vms.nix { inherit self nixpkgs pkgs; };
 
       formatter.x86_64-linux = pkgs.nixfmt-tree;
+      devShells.x86_64-linux.default = import ./shell.nix { inherit pkgs; };
     };
 }
