@@ -10,7 +10,8 @@
 let
   cfg = config.services.disk-nix;
   state = "virt-nix-disk-nix";
-  # One marker per declaration, so that editing it runs the plan once more.
+  # One marker per declaration. An edited one is tried again, but disk-nix refuses
+  # a plan that is partly done, so this does not apply later changes.
   marker = "/var/lib/${state}/${
     builtins.hashString "sha256" (
       builtins.unsafeDiscardStringContext "${config.environment.etc."disk-nix/spec.json".source}"

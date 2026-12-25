@@ -33,6 +33,23 @@ nix build -L ./issues#checks.x86_64-linux.swap-without-nofail
 
 The test shortens the timeout to 45 seconds.
 
+## Workaround
+
+Replace the generated list in your own config:
+
+```nix
+swapDevices = lib.mkForce [
+  {
+    device = "/dev/vdb1"; # your swap partition
+    options = [ "nofail" ];
+  }
+];
+```
+
+`mkForce` drops every other `swapDevices` entry, so list them all. The test in
+`tests/disk-nix` does the equivalent for its VM, and swap is on from the second
+boot.
+
 ## Possible improvement
 
 disk-nix could offer mount options on its swaps, or add `nofail` in `boot` mode.

@@ -49,9 +49,14 @@ imports = [
 With `execute` on, it:
 
 - runs the plan until it has succeeded once, then skips it, so later boots
-  neither reformat nor show a failed unit. Changing the declaration runs it
-  once more.
+  neither reformat nor show a failed unit.
 - turns `probeCurrent` on, for the runs that do happen.
+
+**Changing the declaration does not apply the change.** The plan runs again, but
+disk-nix refuses all of it because part of it is already done. In a test VM,
+adding a filesystem on a new blank disk left that disk unformatted and the unit
+failed; the existing disk was untouched. Make later changes by hand, or with a
+declaration that holds only non-destructive operations (not tried here).
 
 `nix flake check ./tests/disk-nix` covers it. It does not work around
 [service-path.md](service-path.md), which `execute` also needs.
