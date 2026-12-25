@@ -40,6 +40,7 @@ machine Linux x86_64 avec la virtualisation imbriquée
 | `modules/install.sh` | L'installation exécutée dans l'ISO NixOS |
 | `tests/vms.nix` | Le test avec VM |
 | `tests/disk-nix/` | Le test disk-nix, un flake à part |
+| `issues/` | Problèmes rencontrés avec les dépendances, avec leur reproduction |
 
 Aucun des deux tests n'exécute `install.sh`. Si vous le modifiez, indiquez dans
 la demande de tirage les dispositions de disque que vous avez installées avec.

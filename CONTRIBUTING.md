@@ -38,6 +38,7 @@ Linux machine with nested virtualisation
 | `modules/install.sh` | The install run inside the NixOS ISO |
 | `tests/vms.nix` | The VM test |
 | `tests/disk-nix/` | The disk-nix test, a flake of its own |
+| `issues/` | Problems found with dependencies, with reproductions |
 
 Neither test runs `install.sh`. If you change it, say in the pull request which
 disk layouts you installed with it.

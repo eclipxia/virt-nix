@@ -1,11 +1,8 @@
 # disk-nix declared through its NixOS module, on a blank disk in a build-vm VM.
 # No installer ISO: `nix flake check ./tests/disk-nix` runs the test, and
 #
-# WARNING: with `execute` left on, disk-nix runs the whole plan again on every
-# boot. It only fails, rather than reformat, because the partitions are in use;
-# with them unmounted it wipes them. So apply once, then turn `execute` off.
-#
-# `nixos-rebuild build-vm --flake ./tests/disk-nix#disk-nix` gives a VM to try.
+# `probeCurrent` matters: without it disk-nix does not look at the disk and runs
+# `mkfs` again on a later run. See issues/.
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -28,6 +25,7 @@
           apply = {
             mode = "boot";
             execute = true;
+            probeCurrent = true;
             allowDestructive = true;
             allowFormat = true;
             allowOffline = true;
@@ -78,9 +76,6 @@
       generated = (nixpkgs.lib.nixosSystem { modules = [ storage { nixpkgs.hostPlatform = system; } ]; }).config;
 
       machine = {
-        # The host after its disk has been set up.
-        specialisation.applied.configuration.services.disk-nix.apply.execute = nixpkgs.lib.mkForce false;
-
         imports = [
           storage
           # disk-nix bug: its plan runs `disk-nix inspect`, but the service's PATH
@@ -152,10 +147,14 @@
               machine.succeed("swapon --show=NAME --noheadings | grep -x /dev/vdb1")
               machine.succeed("echo keep >/data/file && echo keep >/srv/home/file && sync")
 
-          with subtest("with execute off, the disk is left alone even when unused"):
-              machine.succeed("/run/current-system/specialisation/applied/bin/switch-to-configuration test")
+          with subtest("later runs leave the disk alone, in use or not"):
+              machine.shutdown()
+              machine.start()
+              machine.wait_for_unit("multi-user.target")
+              print(machine.execute("systemctl show -P Result disk-nix-plan; journalctl -u disk-nix-plan -b | grep -E 'status:|error' ")[1])
+              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
               machine.succeed("umount /data /srv/home && swapoff -a")
-              machine.succeed("systemctl restart disk-nix-plan")
+              machine.execute("systemctl restart disk-nix-plan")
               machine.succeed("udevadm settle")
               assert first == state(), f"was:\n{first}\nnow:\n{state()}"
               machine.succeed("mount /dev/vdb2 /data && grep keep /data/file")
