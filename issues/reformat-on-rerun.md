@@ -35,23 +35,43 @@ nix build -L ./issues#checks.x86_64-linux.reformat-on-rerun
 The test sets the disk up, writes a file, unmounts, restarts
 `disk-nix-plan.service`, and finds new UUIDs and no file.
 
-## Avoiding it
+## Fix
 
-Set `probeCurrent`:
+Import virt-nix's module next to disk-nix's:
+
+```nix
+imports = [
+  inputs.disk-nix.nixosModules.default
+  inputs.virt-nix.nixosModules.disk-nix
+];
+```
+
+With `execute` on, it:
+
+- runs the plan until it has succeeded once, then skips it, so later boots
+  neither reformat nor show a failed unit. Changing the declaration runs it
+  once more.
+- turns `probeCurrent` on, for the runs that do happen.
+
+`nix flake check ./tests/disk-nix` covers it. It does not work around
+[service-path.md](service-path.md), which `execute` also needs.
+
+A system installed by virt-nix's ISO installer has no record of that first run,
+so with `execute` on, `probeCurrent` refuses the plan at each boot and the unit
+shows as failed. Nothing is changed. Leave `execute` off there.
+
+Without the module, `probeCurrent` alone keeps the data:
 
 ```nix
 services.disk-nix.apply.probeCurrent = true;
 ```
 
-disk-nix then compares the spec with the disk and refuses the whole run:
+disk-nix then refuses the whole run, and the unit fails on every later boot:
 
 ```
 execute refused: current topology comparison reported 3 partially suppressed
 reconciliation group(s)
 ```
-
-The data stays, but the unit fails on every later boot. Once the disk is set up,
-`execute = false` avoids both.
 
 ```sh
 nix build -L ./issues#checks.x86_64-linux.probe-current

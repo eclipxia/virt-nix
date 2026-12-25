@@ -34,6 +34,7 @@ Linux machine with nested virtualisation
 | --- | --- |
 | `modules/host.nix` | Options and services on the machine running the VMs |
 | `modules/guest.nix` | Static addresses inside a NixOS guest |
+| `modules/disk-nix.nix` | Runs a disk-nix plan once, not every boot |
 | `modules/interfaces.nix` | Network card options shared by both |
 | `modules/install.sh` | The install run inside the NixOS ISO |
 | `tests/vms.nix` | The VM test |

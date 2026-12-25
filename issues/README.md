@@ -6,7 +6,7 @@ through its NixOS module with `mode = "boot"`.
 | Document | Whose problem | Effect |
 | --- | --- | --- |
 | [service-path.md](service-path.md) | disk-nix bug | `execute = true` never runs |
-| [reformat-on-rerun.md](reformat-on-rerun.md) | Our configuration, helped by a risky default | Data loss |
+| [reformat-on-rerun.md](reformat-on-rerun.md) | Our configuration, helped by a risky default | Data loss; fixed by `nixosModules.disk-nix` |
 | [swap-without-nofail.md](swap-without-nofail.md) | Not a bug: normal NixOS behaviour | Slow first boot |
 
 Seen with disk-nix `bfedc85cb3d2af8bc8ab3765bf108e051a33c3d5` and nixpkgs

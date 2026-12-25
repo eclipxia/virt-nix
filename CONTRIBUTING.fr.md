@@ -36,6 +36,7 @@ machine Linux x86_64 avec la virtualisation imbriquée
 | --- | --- |
 | `modules/host.nix` | Options et services de la machine qui exécute les VM |
 | `modules/guest.nix` | Adresses fixes dans un invité NixOS |
+| `modules/disk-nix.nix` | Lance un plan disk-nix une fois, pas à chaque démarrage |
 | `modules/interfaces.nix` | Options des cartes réseau, partagées par les deux |
 | `modules/install.sh` | L'installation exécutée dans l'ISO NixOS |
 | `tests/vms.nix` | Le test avec VM |

@@ -1,8 +1,8 @@
 # disk-nix declared through its NixOS module, on a blank disk in a build-vm VM.
 # No installer ISO: `nix flake check ./tests/disk-nix` runs the test, and
 #
-# `probeCurrent` matters: without it disk-nix does not look at the disk and runs
-# `mkfs` again on a later run. See issues/.
+# It also covers ../../modules/disk-nix.nix, which keeps later boots from running
+# the plan again. See issues/.
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -19,13 +19,15 @@
       # The storage declaration, as a host would write it. /dev/vdb is the
       # VM's blank second disk.
       storage = {
-        imports = [ disk-nix.nixosModules.default ];
+        imports = [
+          disk-nix.nixosModules.default
+          ../../modules/disk-nix.nix
+        ];
         services.disk-nix = {
           enable = true;
           apply = {
             mode = "boot";
             execute = true;
-            probeCurrent = true;
             allowDestructive = true;
             allowFormat = true;
             allowOffline = true;
@@ -147,13 +149,18 @@
               machine.succeed("swapon --show=NAME --noheadings | grep -x /dev/vdb1")
               machine.succeed("echo keep >/data/file && echo keep >/srv/home/file && sync")
 
-          with subtest("later runs leave the disk alone, in use or not"):
+          with subtest("later boots skip the plan instead of failing"):
               machine.shutdown()
               machine.start()
               machine.wait_for_unit("multi-user.target")
-              print(machine.execute("systemctl show -P Result disk-nix-plan; journalctl -u disk-nix-plan -b | grep -E 'status:|error' ")[1])
-              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
+              machine.succeed("systemctl show -P ConditionResult disk-nix-plan | grep -x no")
+              machine.fail("systemctl is-failed disk-nix-plan")
               machine.succeed("umount /data /srv/home && swapoff -a")
+              machine.succeed("systemctl restart disk-nix-plan && udevadm settle")
+              assert first == state(), f"was:\n{first}\nnow:\n{state()}"
+
+          with subtest("if the marker is lost, probeCurrent still protects the data"):
+              machine.succeed("rm /var/lib/virt-nix-disk-nix/*")
               machine.execute("systemctl restart disk-nix-plan")
               machine.succeed("udevadm settle")
               assert first == state(), f"was:\n{first}\nnow:\n{state()}"
